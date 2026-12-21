@@ -1,0 +1,21 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Manajemen Pengguna · TNA</title><link rel="stylesheet" href="/assets/access.css"></head><body><div class="header"><img src="/assets/logo-kemendag.png" alt="Kemendag"><div class="header-title"><h1>Manajemen Pengguna TNA</h1><p>Administrator · Akses akun untuk 25 pegawai</p></div><a href="/admin/dashboard">Kembali ke Dashboard</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Keluar</button></form></div><main class="content"><div class="panel"><h2>Username dan Password Pegawai</h2><p>Setiap pegawai mempunyai <strong>username yang berbeda</strong>. Administrator dapat memilih: <b>buat password awal acak</b> untuk diberikan secara pribadi, atau <b>kirim tautan aktivasi</b> agar pegawai membuat password sendiri. Password awal hanya muncul satu kali dan <b>wajib diganti ketika pertama login</b>. Jangan bagikan password melalui grup.</p><div id="msg"></div><div class="tablewrap"><table><thead><tr><th>Nama pegawai</th><th>Username</th><th>Status akun</th><th>Terakhir masuk</th><th>Tindakan</th></tr></thead><tbody>{% for u in users %}<tr><td>{{ u.display_name }}</td><td>{{ u.username }}</td><td>{% if not u.active %}Dinonaktifkan{% elif u.must_change_password %}Wajib ganti password{% elif u.has_password %}Aktif{% else %}Belum aktivasi{% endif %}</td><td>{{ u.last_login or '—' }}</td><td><button type="button" class="button" onclick="initialPassword({{ u.id }},this)">Buat Password Awal</button> <button type="button" class="button outline" onclick="invite({{ u.id }},this)">Tautan Aktivasi</button> <button type="button" class="button outline" onclick="setActive({{ u.id }},{{ 1 if not u.active else 0 }})">{{ 'Aktifkan' if not u.active else 'Nonaktifkan' }}</button></td></tr>{% endfor %}</tbody></table></div></div></main><script>
+const csrf={{ csrf|tojson }};
+async function api(path, payload={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},credentials:'same-origin',body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Proses gagal');return d}
+async function invite(id){try{const d=await api('/admin/invite/'+id);const e=document.getElementById('msg');e.className='success';e.replaceChildren();const tx=document.createElement('div');tx.textContent='Tautan aktivasi untuk '+d.username+' (berlaku 24 jam):';e.appendChild(tx);const input=document.createElement('input');input.value=d.url;input.readOnly=true;input.style.maxWidth='100%';e.appendChild(input);const btn=document.createElement('button');btn.className='button';btn.textContent='Salin tautan';btn.onclick=()=>navigator.clipboard?.writeText(input.value);e.appendChild(btn);input.select();}catch(e){alert(e.message)}}
+async function initialPassword(id) {
+  if(!confirm('Buat atau reset password awal untuk pegawai ini? Password lama langsung tidak berlaku.')) return;
+  try {
+    const d=await api('/admin/initial-password/'+id);
+    const e=document.getElementById('msg'); e.className='success'; e.replaceChildren();
+    const head=document.createElement('p'); head.textContent='Kredensial pribadi (ditampilkan SEKALI; salin sebelum meninggalkan halaman):'; e.appendChild(head);
+    for(const [title,value] of [['Username',d.username],['Password awal',d.temporary_password]]) {
+      const label=document.createElement('label'); label.textContent=title; e.appendChild(label);
+      const input=document.createElement('input'); input.value=value; input.readOnly=true; e.appendChild(input);
+    }
+    const note=document.createElement('p'); note.textContent=d.message; e.appendChild(note);
+    const btn=document.createElement('button'); btn.type='button'; btn.className='button'; btn.textContent='Salin kredensial';
+    btn.onclick=()=>navigator.clipboard?.writeText('Username: '+d.username+'\nPassword awal: '+d.temporary_password);e.appendChild(btn);
+  } catch(err) {alert(err.message)}
+}
+async function setActive(id, active){try{await api('/admin/active/'+id,{active:!!active});location.reload()}catch(e){alert(e.message)}}
+</script></body></html>
