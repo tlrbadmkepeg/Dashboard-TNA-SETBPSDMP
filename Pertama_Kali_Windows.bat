@@ -16,5 +16,5 @@ if errorlevel 1 (
   exit /b 1
 )
 set TNA_COOKIE_SECURE=0
-python manage.py init-admin
+python manage.py setup-admins
 pause

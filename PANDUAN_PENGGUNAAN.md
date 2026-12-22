@@ -14,9 +14,9 @@ Data: **25 pegawai, 25 validasi** (19 dikonfirmasi, 4 perlu penyesuaian, 2 perlu
 
 1. Ekstrak ZIP ke folder pribadi di komputer Administrator. **Jangan bagikan ZIP ini ke pegawai** karena berisi data seluruh pegawai.
 2. Pastikan Python 3.11 atau lebih baru terpasang.
-3. Klik **Pertama_Kali_Windows.bat**. Buat username dan password Administrator minimal 12 karakter. **Tidak ada password bawaan**.
+3. Klik **Pertama_Kali_Windows.bat**. Buat **dua akun Admin berbeda**, satu untuk Pimpinan dan satu untuk Kepegawaian. Setiap akun harus memakai **password berbeda** minimal 12 karakter. **Tidak ada password bawaan**.
 4. Klik **Jalankan_Lokal_Windows.bat**, lalu akses http://127.0.0.1:8000.
-5. Masuk sebagai Administrator, pilih **Manajemen Akun**. Username sudah tersedia dan **berbeda untuk setiap pegawai**.
+5. Masuk menggunakan akun Pimpinan atau Kepegawaian (keduanya berhak akses Administrator), kemudian pilih **Manajemen Akun**. Username sudah tersedia dan **berbeda untuk setiap pegawai**.
 6. Ada dua pilihan untuk memberikan password berbeda kepada setiap pegawai:
    - **Buat Password Awal**: sistem menghasilkan password acak unik, ditampilkan **hanya sekali** kepada Administrator. Sampaikan username dan password secara pribadi kepada pegawai terkait. Setelah login pertama, pegawai **wajib mengganti password** sebelum bisa melihat data TNA.
    - **Tautan Aktivasi**: kirim tautan aktivasi pribadi, berlaku 24 jam dan sekali pakai, agar pegawai membuat password sendiri.
@@ -35,7 +35,7 @@ Langkah deployment yang harus dilakukan oleh pengelola TI:
 2. Pindahkan seluruh folder ini ke server pribadi dan buat volume database persisten (`/data` jika menggunakan Dockerfile). **Jangan mengunggah sumber data/ZIP ke repositori publik atau public folder.**
 3. Pasang dependensi dari `requirements.txt`.
 4. Tetapkan `TNA_PUBLIC_BASE_URL=https://alamat-server-aman` dan `TNA_COOKIE_SECURE=1`.
-5. Jalankan `python manage.py init-admin` pada server (atau di dalam container) untuk membuat password Administrator. Jangan menaruh password di source code, URL, atau percakapan.
+5. Jalankan `python manage.py setup-admins` pada server (atau di dalam container) untuk membuat password Administrator. Jangan menaruh password di source code, URL, atau percakapan.
 6. Jalankan `uvicorn app:app --host 0.0.0.0 --port 8000` **di belakang reverse proxy HTTPS** (atau gunakan Dockerfile).
 7. Setelah uji login berhasil, arahkan tujuan shortlink `https://kemend.ag/Dashboard-TNA-SETBPSDMP` ke alamat server HTTPS tersebut. Mengubah shortlink memerlukan hak admin pengelola pemendek URL.
 8. Siapkan backup database `auth.sqlite3`, pantau pembaruan keamanan sistem, serta batasi akses ke server dan folder `private`.
@@ -62,3 +62,22 @@ Tampilan Administrator didasarkan pada dashboard pilihan sebelumnya. Penilaian t
 ## Verifikasi fungsional
 
 Telah diuji: tidak dapat mengakses sebelum login; admin dapat melihat 25 pegawai; pegawai A tidak dapat membaca pegawai B melalui URL maupun endpoint admin; pembuatan tautan aktivasi dan aktivasi akun; perubahan status akun; keluar dan pembatalan sesi. Untuk penggunaan resmi, unit TI tetap perlu menguji konfigurasi server dan HTTPS sebelum membuka akses bagi seluruh pegawai.
+
+## Pembaruan akses dan tampilan
+
+- Halaman utama `/` **selalu mengarah ke `/login`** untuk pengunjung yang belum masuk. Halaman tersebut **tidak berisi data TNA**.
+- **Akun Pimpinan** (`admin.pimpinan`) dan **akun Kepegawaian** (`admin.kepegawaian`) memiliki hak akses Admin yang sama, tetapi **username dan password mereka berbeda**. Keduanya dibuat saat setup, bukan password bersama.
+- Seluruh pegawai menggunakan akun sendiri. Masing-masing hanya bisa melihat data atas namanya melalui halaman `/me` setelah autentikasi.
+- Bagian **Catatan Pembacaan Dashboard**/kotak keterangan pembaruan di halaman utama Administrator sudah dihapus tanpa mengubah informasi dan grafik inti.
+- Username Pegawai bersifat unik. Password awal dapat dibagikan secara pribadi melalui menu Manajemen Akun dan wajib diganti saat login pertama.
+- **Penting:** membuka link HTML publik lama atau shortlink yang masih menuju HTML tersebut akan tetap menampilkan dashboard lama tanpa login. Perlu memasang aplikasi server ini dan **memperbarui tujuan shortlink** pada layanan `kemend.ag` agar pengunjung otomatis diarahkan ke halaman login. Saya tidak mengubah shortlink secara langsung.
+
+### Uji akses sebelum rilis
+
+1. Buka `/` tanpa login: otomatis masuk ke halaman login.
+2. Coba URL `/admin/dashboard`, `/api/admin/data`, `/me`, `/api/me` tanpa login: harus ditolak.
+3. Login sebagai Pimpinan: seluruh 25 data muncul.
+4. Login sebagai Kepegawaian: seluruh 25 data muncul.
+5. Login dengan akun Pegawai A: hanya data Pegawai A yang muncul. Uji akun Pegawai B dan pastikan tidak ada cara membuka data Pegawai A.
+6. Logout: sesi tidak dapat digunakan kembali.
+7. Pastikan deployment menggunakan HTTPS, cookie `Secure`, database privat, dan izin server yang terbatas.
