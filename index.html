@@ -75,6 +75,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #17b3
 /* perbaikan lebar pada laptop dan tablet */
 .kpis{grid-template-columns:repeat(6,minmax(0,1fr))}.grid2>*,.grid3>*,.main>*{min-width:0}.grid3 .bar-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 34px}.bar-row>*{min-width:0;overflow-wrap:anywhere}.container>*{min-width:0}
 @media(max-width:1100px){.container{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tanya summary{cursor:pointer;padding:11px 4px;border-bottom:1px solid var(--line);font-weight:600}.tanya dl{margin:8px 0 14px;padding:0 6px;font-size:14px;line-height:1.5}.tanya dt{font-weight:600;margin-top:10px}.tanya dd{margin:3px 0 0;color:#374151;overflow-wrap:anywhere}.skor5{display:grid;grid-template-columns:minmax(0,1fr) 150px 60px;gap:12px;align-items:center;font-size:14px;margin-top:12px}@media(max-width:700px){.skor5{grid-template-columns:minmax(0,1fr) 60px}.skor5>:first-child{grid-column:1/-1}}
 @media print{.akun-bar,.kelola .tanpa-cetak{display:none}}
 </style>
 </head>
@@ -400,6 +401,12 @@ function halamanLogin(teks){
 async function keluar(){ try{await panggil('tna_keluar');}catch(e){} sessionStorage.removeItem('tna_token'); location.reload(); }
 function kepala(nama,isi){ pasang('tplKepala',...(isi?[isi]:[])); $('namaAkun').textContent=nama; $('bKeluar').onclick=keluar; }
 
+// Rincian asesmen mandiri. Level yang dipersyaratkan belum ada di sumber, jadi kesenjangan tidak dihitung.
+const rincianTeknis=r=>!(r&&r.teknis)?'':`<h3>Skor per indikator teknis (asesmen mandiri, skala 1–5)</h3>${r.teknis.map(x=>`<div class="skor5"><div>${aman(x.indikator)}<br><span class="small">${aman(x.jawaban)}</span></div><div class="komp-bg"><div class="komp-isi${x.skor<=2?' kurang':''}" style="width:${x.skor*20}%"></div></div><b>${x.skor} / 5</b></div>`).join('')}<div class="detail-box"><b>Sudah dikuasai (skor 4–5):</b> ${r.teknis.filter(x=>x.skor>=4).length} indikator<br><b>Sedang berkembang (skor 3):</b> ${r.teknis.filter(x=>x.skor===3).length} indikator<br><b>Perlu dikembangkan (skor 1–2):</b> ${r.teknis.filter(x=>x.skor<=2).length} indikator</div>`;
+const rincianMans=r=>{if(!(r&&r.mansoskul)) return '';const n=[...new Set(r.mansoskul.map(x=>x.kompetensi))];
+  return `<p class="small">Jawaban asesmen untuk ${n.length} kompetensi. Jawaban ini bukan skor atau level akhir.</p><div class="tanya">${n.map(k=>`<details><summary>${aman(k)}</summary><dl>${r.mansoskul.filter(x=>x.kompetensi===k).map(x=>`<dt>${aman(x.pertanyaan)}</dt><dd>${aman(x.jawaban)}</dd>`).join('')}</dl></details>`).join('')}</div>`;};
+const tanpaSyarat='<p class="small">Level yang dipersyaratkan belum tersedia pada data TNA, sehingga kesenjangan per kompetensi belum dapat dihitung.</p>';
+
 async function buka(){
   if(!token()) return halamanLogin();
   try{
@@ -407,6 +414,9 @@ async function buka(){
     if(d.peran==='admin'){
       kepala(d.nama,'tplAdmin'); mulaiDashboardAdmin(d.data,d.rencana,d.katalog,d.atasan_utama);
       $('bKelola').hidden=false; $('bKelola').onclick=()=>kelola(d.nama);
+      const kotak=document.createElement('section');kotak.className='card';kotak.id='rincianAdmin';kotak.hidden=true;$('detailBox').closest('section').after(kotak);
+      const isi=()=>{const n=$('fPegawai').value,p=n&&d.data.find(x=>x.Pegawai===n),r=p&&d.rincian&&d.rincian[p.No];kotak.hidden=!(r&&r.teknis);kotak.innerHTML=kotak.hidden?'':`<div class="section-title">Rincian Asesmen: ${aman(n)}</div>`+rincianTeknis(r)+'<h3>Kompetensi manajerial dan sosial kultural</h3>'+rincianMans(r)+tanpaSyarat;};
+      $('fPegawai').addEventListener('input',isi); $('resetTnaFilters').addEventListener('click',isi);
     } else { kepala(d.nama); app.append(halamanSaya(d)); }
   }catch(x){ if(!x.sesi) sessionStorage.removeItem('tna_token'); halamanLogin(x.message); }
 }
@@ -417,7 +427,7 @@ function halamanSaya(d){
   const kotak=(l,v)=>`<div class="detail-box"><b>${l}</b><br>${aman(v===''||v==null?'-':v)}</div>`;
   const rinci=jenis=>{
     const k=d.kompetensi.filter(x=>x.jenis===jenis);
-    if(!k.length) return '<div class="detail-box small">Rincian per kompetensi dan level yang dipersyaratkan belum tersedia pada data TNA.</div>';
+    if(!k.length) return d.rincian&&d.rincian.teknis?(jenis==='teknis'?rincianTeknis(d.rincian):rincianMans(d.rincian))+tanpaSyarat:'<div class="detail-box small">Rincian per kompetensi dan level yang dipersyaratkan belum tersedia pada data TNA.</div>';
     const maks=Math.max(5,...k.map(x=>Math.max(x.skor,x.syarat))), kurang=k.filter(x=>x.skor<x.syarat), cukup=k.filter(x=>x.skor>=x.syarat);
     return `<div class="komp">${k.map(x=>{const g=x.skor-x.syarat;return `<div class="komp-baris"><div>${aman(x.nama)}</div><div class="komp-bg"><div class="komp-isi${g<0?' kurang':''}" style="width:${x.skor/maks*100}%"></div><span class="komp-syarat" style="left:calc(${x.syarat/maks*100}% - 1px)"></span></div><div>Level ${x.skor} dari syarat ${x.syarat} · ${g<0?'<b>kurang '+(-g)+'</b>':g>0?'lebih '+g:'sesuai'}</div></div>`;}).join('')}</div>
     <p class="small">Garis tegak menunjukkan level yang dipersyaratkan.</p><div class="detail-box"><b>Sudah memenuhi:</b> ${aman(cukup.map(x=>x.nama).join(', ')||'-')}<br><b>Perlu dikembangkan:</b> ${aman(kurang.map(x=>x.nama).join(', ')||'Tidak ada')}</div>`;};
